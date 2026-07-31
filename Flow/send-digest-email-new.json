@@ -1,0 +1,127 @@
+[
+    {
+        "id": "403b0fa07b2869fe",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "aa2ef01da41731bc",
+        "type": "contextual-start",
+        "z": "403b0fa07b2869fe",
+        "name": "On Daily News Digest (post-insert)",
+        "cond": "headers.\"x-type-id\"[0] = \"daily-news-digest\" and headers.\"x-subkind\"[0] = \"post-insert\"",
+        "x": 1360,
+        "y": 440,
+        "wires": [
+            [
+                "170504fccd27e802"
+            ]
+        ]
+    },
+    {
+        "id": "170504fccd27e802",
+        "type": "function",
+        "z": "403b0fa07b2869fe",
+        "name": "Build Gmail raw (Base64URL)",
+        "func": "// 1. Grab the digest data from the trigger payload\nconst digest = msg.payload || {};\n\nconst subject = digest.subject || \"Daily Market Digest\";\nconst summary = digest.summaryText || \"No summary available.\";\nconst findings = digest.keyFindings || [];\n\n// 2. Build the clean HTML body\nlet findingsHtml = \"<ul>\";\nfindings.forEach(finding => {\n    findingsHtml += `<li style=\"margin-bottom: 10px;\">${finding}</li>`;\n});\nfindingsHtml += \"</ul>\";\n\nconst htmlBody = `\n    <div style=\"font-family: Arial, sans-serif; color: #333; line-height: 1.6;\">\n        <h2 style=\"color: #2c3e50;\">${subject}</h2>\n        <h3 style=\"color: #34495e; border-bottom: 1px solid #eee; padding-bottom: 5px;\">Executive Summary</h3>\n        <p>${summary.replace(/\\n/g, '<br>')}</p>\n        <h3 style=\"color: #34495e; border-bottom: 1px solid #eee; padding-bottom: 5px;\">Key Findings & Sources</h3>\n        ${findingsHtml}\n    </div>\n`;\n\n// 3. Build the exact JSON payload Resend expects\n// NOTE: \"to\" must be your registered Resend email during testing\nmsg.payload = {\n    from: \"Automated News <onboarding@resend.dev>\", \n    to: [\"hicon.sam@gmail.com\"], \n    subject: subject,\n    html: htmlBody\n};\n\n// 4. Inject the Resend API Key directly into the headers\nmsg.headers = {\n    \"Authorization\": \"Bearer re_Prp2nren_MxWYVA5dY5wQksvg3UD3JnZE\", \n    \"Content-Type\": \"application/json\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1680,
+        "y": 440,
+        "wires": [
+            [
+                "2189e283e4dab51f"
+            ]
+        ]
+    },
+    {
+        "id": "d83b2f2039249711",
+        "type": "log-tap",
+        "z": "403b0fa07b2869fe",
+        "name": "Log Gmail response",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 2260,
+        "y": 440,
+        "wires": [
+            [
+                "5acc89829f955e4f"
+            ]
+        ]
+    },
+    {
+        "id": "5acc89829f955e4f",
+        "type": "contextual-end",
+        "z": "403b0fa07b2869fe",
+        "x": 2510,
+        "y": 520,
+        "wires": []
+    },
+    {
+        "id": "ec9731c7f28157d6",
+        "type": "catch",
+        "z": "403b0fa07b2869fe",
+        "name": "Catch",
+        "scope": null,
+        "uncaught": false,
+        "x": 1350,
+        "y": 560,
+        "wires": [
+            [
+                "cde9473b5e266abe"
+            ]
+        ]
+    },
+    {
+        "id": "cde9473b5e266abe",
+        "type": "log-tap",
+        "z": "403b0fa07b2869fe",
+        "name": "Log error",
+        "level": "error",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "",
+        "outputPropertyType": "full",
+        "x": 1700,
+        "y": 560,
+        "wires": [
+            [
+                "5acc89829f955e4f"
+            ]
+        ]
+    },
+    {
+        "id": "2189e283e4dab51f",
+        "type": "http request",
+        "z": "403b0fa07b2869fe",
+        "name": "",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://api.resend.com/emails",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1980,
+        "y": 440,
+        "wires": [
+            [
+                "d83b2f2039249711"
+            ]
+        ]
+    }
+]

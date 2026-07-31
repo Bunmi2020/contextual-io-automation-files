@@ -1,0 +1,455 @@
+[
+    {
+        "id": "2fd8bbce73a50187",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "f7a5741d0dbf3b07",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Init run + build queries (top 5 each)",
+        "func": "// Initializes a Daily News Run payload scaffold and prepares per-source query params.\n\nconst now = new Date();\n\nmsg.payload = {\n  runDate: now.toISOString().slice(0, 10),\n  runStartedAt: now.toISOString(),\n  status: \"partial\",\n  query: {\n    tickers: [],\n    topics: [],\n    language: \"en\",\n    maxArticlesPerSource: 5\n  },\n sources: {\n    benzinga: {\n      fetchedAt: now.toISOString(), \n      articleCount: 0,\n      error: \"\", \n      articles: []\n    },\n    marketaux: {\n      fetchedAt: now.toISOString(), \n      articleCount: 0,\n      error: \"\", \n      articles: []\n    }\n  },\n  dedupe: {\n    strategy: \"url\",\n    uniqueArticleCount: 0,\n    duplicateCount: 0,\n    uniqueUrls: []\n  }\n};\n\n// Query configuration is provider-specific; adjust names as needed for each connection.\nmsg.benzinga = {\n  query: [\n    { name: \"pageSize\", value: 5, valueType: \"num\" },\n    { name: \"language\", value: \"en\", valueType: \"str\" }\n  ],\n  path: \"\"\n};\n\nmsg.marketaux = {\n  query: [\n    { name: \"limit\", value: 5, valueType: \"num\" },\n    { name: \"language\", value: \"en\", valueType: \"str\" }\n  ],\n  path: \"\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1410,
+        "y": 280,
+        "wires": [
+            [
+                "0021f40e0a6505b0"
+            ]
+        ]
+    },
+    {
+        "id": "0021f40e0a6505b0",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "Run initialized",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 1700,
+        "y": 280,
+        "wires": [
+            [
+                "db2078bb3e80103c"
+            ]
+        ]
+    },
+    {
+        "id": "db2078bb3e80103c",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Prep Benzinga request",
+        "func": "// Copy provider-specific request settings into this node's expected msg fields.\nmsg._source = \"benzinga\";\nmsg._savedPayload = msg.payload;\n\nmsg._http = msg.benzinga;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 2000,
+        "y": 280,
+        "wires": [
+            [
+                "dd039c2723d1ad47"
+            ]
+        ]
+    },
+    {
+        "id": "dd039c2723d1ad47",
+        "type": "http-get",
+        "z": "2fd8bbce73a50187",
+        "name": "Fetch Benzinga (top 5)",
+        "nativeObjectConfig": "default-native-object-config",
+        "apiId": "benzinga",
+        "apiIdType": "conn",
+        "outputProperty": "benzingaResponse",
+        "responseProperty": "benzingaMeta",
+        "returnType": "auto",
+        "headers": [],
+        "query": [
+            {
+                "name": "pageSize",
+                "value": "payload.query.maxArticlesPerSource",
+                "valueType": "msg"
+            },
+            {
+                "name": "language",
+                "value": "payload.query.language",
+                "valueType": "msg"
+            },
+            {
+                "name": "token",
+                "value": "bz.TUPHU4MVX7XOEIIIV3TQ2ZAEPDQWZL2C",
+                "valueType": "str"
+            }
+        ],
+        "path": "/news",
+        "pathType": "str",
+        "pathVariables": [],
+        "keepalive": true,
+        "requestTimeout": 300000,
+        "retries": "0",
+        "retryOn": [],
+        "parallelism": "none",
+        "maxParallelism": 1,
+        "x": 2300,
+        "y": 280,
+        "wires": [
+            [
+                "183159c164546bbe"
+            ]
+        ]
+    },
+    {
+        "id": "183159c164546bbe",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "Benzinga response",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "benzingaResponse",
+        "outputPropertyType": "msg",
+        "x": 2575,
+        "y": 280,
+        "wires": [
+            [
+                "dd53054770da3dc4"
+            ]
+        ]
+    },
+    {
+        "id": "dd53054770da3dc4",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Normalize Benzinga into Daily News Run",
+        "func": "// Normalizes Benzinga payload into the Daily News Run schema.\n// Adjust extraction paths to match the Benzinga connection's response format.\n\nconst run = msg.payload;\nconst raw = msg.benzingaResponse;\n\nconst nowIso = new Date().toISOString();\n\nconst items = Array.isArray(raw?.articles) ? raw.articles : (Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []));\n\nconst articles = items.slice(0, 5).map((a) => ({\n  provider: \"benzinga\",\n  providerArticleId: a?.id ? String(a.id) : (a?.uuid ? String(a.uuid) : undefined),\n  title: a?.title || a?.headline || \"\",\n  summary: a?.summary || a?.description || \"\",\n  url: a?.url || a?.link || \"\",\n  publishedAt: a?.publishedAt || a?.published_at || a?.createdAt || a?.created_at || nowIso,\n  authors: Array.isArray(a?.authors) ? a.authors : (a?.author ? [String(a.author)] : []),\n  tickers: Array.isArray(a?.tickers) ? a.tickers : [],\n  topics: Array.isArray(a?.topics) ? a.topics : [],\n  imageUrl: a?.imageUrl || a?.image_url || a?.image?.[0]?.url || undefined,\n  sourceName: a?.sourceName || a?.source || \"\"\n})).filter((a) => a.title && a.url);\n\nrun.sources.benzinga.fetchedAt = nowIso;\nrun.sources.benzinga.articles = articles;\nrun.sources.benzinga.articleCount = articles.length;\nrun.sources.benzinga.error = \"\";\n\nmsg.payload = run;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 2920,
+        "y": 280,
+        "wires": [
+            [
+                "45346eacb3304436"
+            ]
+        ]
+    },
+    {
+        "id": "45346eacb3304436",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Prep MarketAux request",
+        "func": "msg._source = \"marketaux\";\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1420,
+        "y": 380,
+        "wires": [
+            [
+                "0c18c61dd62fcbbd"
+            ]
+        ]
+    },
+    {
+        "id": "0c18c61dd62fcbbd",
+        "type": "http-get",
+        "z": "2fd8bbce73a50187",
+        "name": "Fetch MarketAux (top 5)",
+        "nativeObjectConfig": "default-native-object-config",
+        "apiId": "marketaux",
+        "apiIdType": "conn",
+        "outputProperty": "marketauxResponse",
+        "responseProperty": "marketauxMeta",
+        "returnType": "auto",
+        "headers": [],
+        "query": [
+            {
+                "name": "limit",
+                "value": "payload.query.maxArticlesPerSource",
+                "valueType": "msg"
+            },
+            {
+                "name": "language",
+                "value": "payload.query.language",
+                "valueType": "msg"
+            },
+            {
+                "name": "api_token",
+                "value": "fALBow3pQyJ6q01JD18bwRctrPAGAYcsobBgi6Cu",
+                "valueType": "str"
+            }
+        ],
+        "path": "/all",
+        "pathType": "str",
+        "pathVariables": [],
+        "keepalive": false,
+        "requestTimeout": 300000,
+        "retries": "0",
+        "retryOn": [],
+        "parallelism": "none",
+        "maxParallelism": 1,
+        "x": 1720,
+        "y": 380,
+        "wires": [
+            [
+                "ee65ca632625c62d"
+            ]
+        ]
+    },
+    {
+        "id": "ee65ca632625c62d",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "MarketAux response",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "marketauxResponse",
+        "outputPropertyType": "msg",
+        "x": 1980,
+        "y": 380,
+        "wires": [
+            [
+                "6661ed4671dbd5f7"
+            ]
+        ]
+    },
+    {
+        "id": "6661ed4671dbd5f7",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Normalize MarketAux into Daily News Run",
+        "func": "// Normalizes MarketAux payload into the Daily News Run schema.\n// Adjust extraction paths to match the MarketAux connection's response format.\n\nconst run = msg.payload;\nconst raw = msg.marketauxResponse;\n\nconst nowIso = new Date().toISOString();\n\nconst items = Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw?.articles) ? raw.articles : (Array.isArray(raw) ? raw : []));\n\nconst articles = items.slice(0, 5).map((a) => ({\n  provider: \"marketaux\",\n  providerArticleId: a?.id ? String(a.id) : (a?.uuid ? String(a.uuid) : undefined),\n  title: a?.title || \"\",\n  summary: a?.description || a?.summary || \"\",\n  url: a?.url || a?.link || \"\",\n  publishedAt: a?.published_at || a?.publishedAt || nowIso,\n  authors: Array.isArray(a?.authors) ? a.authors : (a?.author ? [String(a.author)] : []),\n  tickers: Array.isArray(a?.entities) ? a.entities.map(e => e.symbol).filter(Boolean) : [],\n  topics: Array.isArray(a?.topics) ? a.topics : [],\n  imageUrl: a?.image_url || a?.imageUrl || undefined,\n  sourceName: a?.source || a?.sourceName || \"\"\n})).filter((a) => a.title && a.url);\n\nrun.sources.marketaux.fetchedAt = nowIso;\nrun.sources.marketaux.articles = articles;\nrun.sources.marketaux.articleCount = articles.length;\nrun.sources.marketaux.error = \"\";\n\nmsg.payload = run;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 2300,
+        "y": 380,
+        "wires": [
+            [
+                "3bd5b5209edd56be"
+            ]
+        ]
+    },
+    {
+        "id": "3bd5b5209edd56be",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "De-dupe + finalize status",
+        "func": "// De-dupe across sources by URL, finalize run status and completion timestamps.\n\nconst run = msg.payload;\nconst nowIso = new Date().toISOString();\n\nconst all = [\n  ...(run.sources?.benzinga?.articles || []),\n  ...(run.sources?.marketaux?.articles || [])\n];\n\nconst seen = new Set();\nconst unique = [];\n\nfor (const a of all) {\n  const url = (a?.url || \"\").trim();\n  if (!url) continue;\n  if (seen.has(url)) continue;\n  seen.add(url);\n  unique.push(url);\n}\n\nrun.dedupe.strategy = \"url\";\nrun.dedupe.uniqueUrls = unique.slice(0, 10);\nrun.dedupe.uniqueArticleCount = unique.length;\nrun.dedupe.duplicateCount = Math.max(0, all.length - unique.length);\n\nconst bOk = (run.sources?.benzinga?.articleCount || 0) > 0 && !run.sources?.benzinga?.error;\nconst mOk = (run.sources?.marketaux?.articleCount || 0) > 0 && !run.sources?.marketaux?.error;\n\nrun.status = bOk && mOk ? \"success\" : (bOk || mOk ? \"partial\" : \"failed\");\nrun.runCompletedAt = nowIso;\n\nmsg.payload = run;\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 2590,
+        "y": 380,
+        "wires": [
+            [
+                "3433e5a3845d2e03"
+            ]
+        ]
+    },
+    {
+        "id": "3433e5a3845d2e03",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "Final Daily News Run payload",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 2900,
+        "y": 360,
+        "wires": [
+            [
+                "24095f2cbd40bb1e"
+            ]
+        ]
+    },
+    {
+        "id": "24095f2cbd40bb1e",
+        "type": "create-native-object",
+        "z": "2fd8bbce73a50187",
+        "name": "Store Daily News Run",
+        "nativeObjectConfig": "default-native-object-config",
+        "typeId": "daily-news-run",
+        "typeIdType": "notype",
+        "property": "payload",
+        "propertyType": "msg",
+        "outputProperty": "payload",
+        "responseProperty": "_response",
+        "parallelism": "none",
+        "maxParallelism": 1,
+        "x": 3160,
+        "y": 400,
+        "wires": [
+            [
+                "9c977baa23889cad"
+            ]
+        ]
+    },
+    {
+        "id": "9c977baa23889cad",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "Stored Daily News Run (created)",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 3430,
+        "y": 340,
+        "wires": [
+            [
+                "97980988de0bf1fe"
+            ]
+        ]
+    },
+    {
+        "id": "59315ed7befe4036",
+        "type": "catch",
+        "z": "2fd8bbce73a50187",
+        "name": "Catch errors",
+        "scope": [
+            "f7a5741d0dbf3b07",
+            "0021f40e0a6505b0",
+            "db2078bb3e80103c",
+            "dd039c2723d1ad47",
+            "183159c164546bbe",
+            "dd53054770da3dc4",
+            "45346eacb3304436",
+            "0c18c61dd62fcbbd",
+            "ee65ca632625c62d",
+            "6661ed4671dbd5f7",
+            "3bd5b5209edd56be",
+            "3433e5a3845d2e03"
+        ],
+        "uncaught": false,
+        "x": 1160,
+        "y": 480,
+        "wires": [
+            [
+                "61739cbc98d8233f",
+                "ab1727a55ea48a61"
+            ]
+        ]
+    },
+    {
+        "id": "61739cbc98d8233f",
+        "type": "log-tap",
+        "z": "2fd8bbce73a50187",
+        "name": "Error (full msg)",
+        "level": "error",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "",
+        "outputPropertyType": "full",
+        "x": 1410,
+        "y": 480,
+        "wires": [
+            [
+                "ab1727a55ea48a61"
+            ]
+        ]
+    },
+    {
+        "id": "ab1727a55ea48a61",
+        "type": "function",
+        "z": "2fd8bbce73a50187",
+        "name": "Mark run failed (if initialized)",
+        "func": "// If we already have an in-progress run payload, mark it failed and store it.\nconst nowIso = new Date().toISOString();\n\nif (msg.payload && typeof msg.payload === 'object' && msg.payload.sources) {\n  msg.payload.status = 'failed';\n  msg.payload.runCompletedAt = nowIso;\n}\n\n// Ensure payload at least exists so Create can write an error record.\nif (!msg.payload || typeof msg.payload !== 'object') {\n  msg.payload = {\n    runDate: nowIso.slice(0, 10),\n    runStartedAt: nowIso,\n    runCompletedAt: nowIso,\n    status: 'failed',\n   sources: {\n      benzinga: { fetchedAt: nowIso, articleCount: 0, error: 'Flow error before fetch', articles: [] },\n      marketaux: { fetchedAt: nowIso, articleCount: 0, error: 'Flow error before fetch', articles: [] }\n    }\n  };\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1730,
+        "y": 480,
+        "wires": [
+            [
+                "24095f2cbd40bb1e",
+                "97980988de0bf1fe"
+            ]
+        ]
+    },
+    {
+        "id": "466dda09370316b6",
+        "type": "contextual-start",
+        "z": "2fd8bbce73a50187",
+        "name": "",
+        "cond": "",
+        "x": 1130,
+        "y": 280,
+        "wires": [
+            [
+                "f7a5741d0dbf3b07"
+            ]
+        ]
+    },
+    {
+        "id": "97980988de0bf1fe",
+        "type": "contextual-end",
+        "z": "2fd8bbce73a50187",
+        "x": 3710,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "9cc3f2e1fc4a3c28",
+        "type": "inject",
+        "z": "2fd8bbce73a50187",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 1130,
+        "y": 180,
+        "wires": [
+            [
+                "f7a5741d0dbf3b07"
+            ]
+        ]
+    },
+    {
+        "id": "default-native-object-config",
+        "type": "native-object-config",
+        "name": "bunmi26"
+    }
+]

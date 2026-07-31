@@ -1,0 +1,324 @@
+{
+	"primaryKey": "id",
+	"type": "object",
+	"$comment": "One record per execution of the Daily News Fetcher flow, storing articles fetched from Benzinga and MarketAux.",
+	"properties": {
+		"id": {
+			"type": "string",
+			"generate": {
+				"type": "uuid",
+				"format": "v4"
+			}
+		},
+		"runDate": {
+			"type": "string",
+			"format": "date",
+			"description": "Logical date for this run (e.g., in the scheduler's timezone)."
+		},
+		"runStartedAt": {
+			"type": "string",
+			"format": "date-time",
+			"description": "Timestamp when the flow run started."
+		},
+		"runCompletedAt": {
+			"type": "string",
+			"format": "date-time",
+			"description": "Timestamp when the flow run completed."
+		},
+		"status": {
+			"type": "string",
+			"description": "Overall run status.",
+			"enum": [
+				"success",
+				"partial",
+				"failed"
+			]
+		},
+		"query": {
+			"type": "object",
+			"description": "Inputs/parameters used to fetch news during this run.",
+			"additionalProperties": false,
+			"properties": {
+				"tickers": {
+					"type": "array",
+					"description": "Tickers used as filters (if any).",
+					"items": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"topics": {
+					"type": "array",
+					"description": "Topics/keywords used as filters (if any).",
+					"items": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"language": {
+					"type": "string",
+					"description": "Language code used for fetch (if applicable).",
+					"minLength": 2
+				},
+				"maxArticlesPerSource": {
+					"type": "integer",
+					"description": "Configured cap per source for this run.",
+					"minimum": 1,
+					"maximum": 50
+				}
+			}
+		},
+		"sources": {
+			"type": "object",
+			"description": "Per-source fetch results.",
+			"additionalProperties": false,
+			"properties": {
+				"benzinga": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"requestId": {
+							"type": "string",
+							"description": "Optional request/correlation id from the flow or provider."
+						},
+						"fetchedAt": {
+							"type": "string",
+							"format": "date-time"
+						},
+						"articleCount": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 5
+						},
+						"error": {
+							"type": "string",
+							"description": "If the source failed, capture a brief error message."
+						},
+						"articles": {
+							"type": "array",
+							"description": "Top articles returned from Benzinga for this run.",
+							"maxItems": 5,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"provider": {
+										"type": "string",
+										"const": "benzinga"
+									},
+									"providerArticleId": {
+										"type": "string",
+										"description": "Provider's unique identifier for the article (if available)."
+									},
+									"title": {
+										"type": "string",
+										"minLength": 1
+									},
+									"summary": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string",
+										"format": "uri"
+									},
+									"publishedAt": {
+										"type": "string",
+										"format": "date-time"
+									},
+									"authors": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"tickers": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"topics": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"imageUrl": {
+										"type": "string",
+										"format": "uri"
+									},
+									"sourceName": {
+										"type": "string",
+										"description": "Publisher/source name as returned by the provider."
+									}
+								},
+								"required": [
+									"provider",
+									"title",
+									"url",
+									"publishedAt"
+								]
+							}
+						}
+					},
+					"required": [
+						"articles"
+					]
+				},
+				"marketaux": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"requestId": {
+							"type": "string",
+							"description": "Optional request/correlation id from the flow or provider."
+						},
+						"fetchedAt": {
+							"type": "string",
+							"format": "date-time"
+						},
+						"articleCount": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 5
+						},
+						"error": {
+							"type": "string",
+							"description": "If the source failed, capture a brief error message."
+						},
+						"articles": {
+							"type": "array",
+							"description": "Top articles returned from MarketAux for this run.",
+							"maxItems": 5,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"provider": {
+										"type": "string",
+										"const": "marketaux"
+									},
+									"providerArticleId": {
+										"type": "string",
+										"description": "Provider's unique identifier for the article (if available)."
+									},
+									"title": {
+										"type": "string",
+										"minLength": 1
+									},
+									"summary": {
+										"type": "string"
+									},
+									"url": {
+										"type": "string",
+										"format": "uri"
+									},
+									"publishedAt": {
+										"type": "string",
+										"format": "date-time"
+									},
+									"authors": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"tickers": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"topics": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									},
+									"imageUrl": {
+										"type": "string",
+										"format": "uri"
+									},
+									"sourceName": {
+										"type": "string",
+										"description": "Publisher/source name as returned by the provider."
+									}
+								},
+								"required": [
+									"provider",
+									"title",
+									"url",
+									"publishedAt"
+								]
+							}
+						}
+					},
+					"required": [
+						"articles"
+					]
+				}
+			},
+			"required": [
+				"benzinga",
+				"marketaux"
+			]
+		},
+		"dedupe": {
+			"type": "object",
+			"description": "De-duplication summary across sources for this run.",
+			"additionalProperties": false,
+			"properties": {
+				"strategy": {
+					"type": "string",
+					"description": "How duplicates were detected (e.g., by URL, providerArticleId, normalized title)."
+				},
+				"uniqueArticleCount": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 10
+				},
+				"duplicateCount": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 10
+				},
+				"uniqueUrls": {
+					"type": "array",
+					"description": "Unique article URLs after de-dupe (if you choose to store them).",
+					"maxItems": 10,
+					"items": {
+						"type": "string",
+						"format": "uri"
+					}
+				}
+			}
+		},
+		"createdAt": {
+			"type": "string",
+			"format": "date-time",
+			"generate": {
+				"type": "date-time"
+			},
+			"description": "Record creation timestamp."
+		},
+		"updatedAt": {
+			"type": "string",
+			"format": "date-time",
+			"generate": {
+				"type": "date-time"
+			},
+			"description": "Record update timestamp."
+		}
+	},
+	"required": [
+		"runDate",
+		"status",
+		"sources"
+	]
+}

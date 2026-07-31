@@ -1,0 +1,126 @@
+{
+	"relations": {
+		"newsRun": {
+			"typeRef": "native-object:daily-news-run/id",
+			"localField": "newsRunId",
+			"displayField": "runDate"
+		}
+	},
+	"primaryKey": "id",
+	"type": "object",
+	"$comment": "Email-ready daily digest produced from one daily news fetch run.",
+	"properties": {
+		"id": {
+			"type": "string",
+			"generate": {
+				"type": "uuid",
+				"format": "v4"
+			}
+		},
+		"newsRunId": {
+			"type": "string",
+			"description": "Reference to the Daily News Run this digest summarizes."
+		},
+		"digestDate": {
+			"type": "string",
+			"format": "date",
+			"description": "The market/news date this digest is for (YYYY-MM-DD)."
+		},
+		"subject": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Email subject line. Should include the digestDate."
+		},
+		"keyFindings": {
+			"type": "array",
+			"description": "Key findings / bullets extracted from the articles.",
+			"minItems": 1,
+			"items": {
+				"type": "string",
+				"minLength": 1
+			}
+		},
+		"summaryText": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Plain-text summary body suitable for email."
+		},
+		"summaryHtml": {
+			"type": "string",
+			"minLength": 1,
+			"description": "HTML summary body suitable for email."
+		},
+		"symbols": {
+			"type": "array",
+			"description": "Optional list of tickers/symbols mentioned prominently.",
+			"items": {
+				"type": "string",
+				"minLength": 1
+			}
+		},
+		"topics": {
+			"type": "array",
+			"description": "Optional list of topics/tags for this digest.",
+			"items": {
+				"type": "string",
+				"minLength": 1
+			}
+		},
+		"quality": {
+			"type": "object",
+			"description": "Optional QA signals for the generated digest.",
+			"additionalProperties": false,
+			"properties": {
+				"model": {
+					"type": "string",
+					"description": "LLM/model identifier used to generate the digest."
+				},
+				"promptVersion": {
+					"type": "string",
+					"description": "Prompt/template version used to generate the digest."
+				},
+				"confidence": {
+					"type": "number",
+					"minimum": 0,
+					"maximum": 1
+				},
+				"notes": {
+					"type": "string"
+				}
+			}
+		},
+		"status": {
+			"type": "string",
+			"description": "Lifecycle status for the digest generation/sending pipeline.",
+			"enum": [
+				"draft",
+				"final",
+				"sent",
+				"failed"
+			]
+		},
+		"createdAt": {
+			"type": "string",
+			"format": "date-time",
+			"generate": {
+				"type": "date-time"
+			},
+			"description": "Record creation timestamp."
+		},
+		"updatedAt": {
+			"type": "string",
+			"format": "date-time",
+			"generate": {
+				"type": "date-time"
+			},
+			"description": "Record update timestamp."
+		}
+	},
+	"required": [
+		"digestDate",
+		"subject",
+		"keyFindings",
+		"summaryText",
+		"status"
+	]
+}

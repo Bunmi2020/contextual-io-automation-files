@@ -1,0 +1,311 @@
+[
+    {
+        "id": "77457cfe20773b3d",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "d1eeabdc910906e9",
+        "type": "contextual-start",
+        "z": "77457cfe20773b3d",
+        "name": "On Daily News Run created/updated",
+        "cond": "",
+        "x": 150,
+        "y": 220,
+        "wires": [
+            [
+                "06d0f25433e5449d"
+            ]
+        ]
+    },
+    {
+        "id": "310667699cf1472b",
+        "type": "switch",
+        "z": "77457cfe20773b3d",
+        "name": "status == success?",
+        "property": "payload.status",
+        "propertyType": "msg",
+        "rules": [
+            {
+                "t": "eq",
+                "v": "success",
+                "vt": "str"
+            },
+            {
+                "t": "else"
+            }
+        ],
+        "checkall": "true",
+        "repair": false,
+        "outputs": 2,
+        "x": 470,
+        "y": 220,
+        "wires": [
+            [
+                "2c45c70c64a0c7a3"
+            ],
+            [
+                "4010443f632eb1ef"
+            ]
+        ]
+    },
+    {
+        "id": "4010443f632eb1ef",
+        "type": "log-tap",
+        "z": "77457cfe20773b3d",
+        "name": "Non-success run (stopped)",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 725,
+        "y": 280,
+        "wires": [
+            [
+                "2d58f5b447b4d05f"
+            ]
+        ]
+    },
+    {
+        "id": "2c45c70c64a0c7a3",
+        "type": "function",
+        "z": "77457cfe20773b3d",
+        "name": "Prepare combined article text",
+        "func": "// Expects msg.payload to be a Daily News Run record\nconst run = msg.payload || {};\nconst benzinga = run?.sources?.benzinga?.articles || [];\nconst marketaux = run?.sources?.marketaux?.articles || [];\n\nfunction clean(s) {\n  return (s ?? '').toString().replace(/\\s+/g, ' ').trim();\n}\n\nfunction articleToLine(a, provider) {\n  const title = clean(a?.title);\n  const summary = clean(a?.summary || a?.snippet);\n  const url = clean(a?.url); // Grab the URL\n\n  const parts = [\n    provider ? `[${provider}]` : null,\n    title ? `Title: ${title}` : null,\n    summary ? `Summary: ${summary}` : null,\n    url ? `URL: ${url}` : null // Add URL to the text block\n  ].filter(Boolean);\n\n  return parts.join(' | ');\n}\n\nconst lines = [\n  ...benzinga.map((a) => articleToLine(a, 'benzinga')),\n  ...marketaux.map((a) => articleToLine(a, 'marketaux'))\n].filter((l) => l.length > 0);\n\nmsg.payload = {\n  newsRunId: run.id || run._id,\n  // Use double newlines so the AI can easily distinguish between articles\n  combinedText: lines.join('\\n\\n') \n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 765,
+        "y": 220,
+        "wires": [
+            [
+                "cca2befde0208f4c"
+            ]
+        ]
+    },
+    {
+        "id": "cca2befde0208f4c",
+        "type": "function",
+        "z": "77457cfe20773b3d",
+        "name": "Build AI request",
+        "func": "const system = `You are a financial analyst. Read the provided news and output strictly a raw JSON object. \n\nCRITICAL INSTRUCTIONS:\n1. Do not include any conversational text, preamble, or explanations.\n2. Do not wrap the output in markdown code blocks (e.g., no \\`\\`\\`json ... \\`\\`\\`). Output ONLY the raw JSON string.\n3. The JSON must strictly adhere to the following structure and keys:\n\n{\n  \"subject\": \"A short, catchy email subject line including today's date.\",\n  \"keyFindings\": [\n    \"Key bullet point 1 from the news\",\n    \"Key bullet point 2 from the news\",\n    \"Key bullet point 3 from the news\"\n  ],\n  \"summaryText\": \"A 3-paragraph executive summary of the market movements.\"\n}`;\n\nconst text = msg.payload?.combinedText || \"No news articles found for today.\";\n\n// Safely save the Database ID outside the payload\nmsg.newsRunId = msg.payload?.newsRunId || msg.event?.id || msg.payload?.id;\n\n// Strict payload: Send ONLY the messages array. No prompt, no text, no input.\nmsg.payload = {\n    messages: [\n        { role: \"system\", content: system },\n        { role: \"user\", content: `Please summarize the following news:\\n\\n${text}` }\n    ]\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1030,
+        "y": 220,
+        "wires": [
+            [
+                "5e2844c6c6d23492"
+            ]
+        ]
+    },
+    {
+        "id": "5e2844c6c6d23492",
+        "type": "ai-generate",
+        "z": "77457cfe20773b3d",
+        "name": "Generate executive summary",
+        "nativeObjectConfig": "default-native-object-config",
+        "aiRouteId": "google-ai-route",
+        "aiRouteIdType": "airoute",
+        "property": "payload",
+        "propertyType": "msg",
+        "toolsOpt": "tools",
+        "toolsOptType": "none",
+        "tools": [],
+        "dynamicToolsEnabled": false,
+        "dynamicToolsMode": "include",
+        "dynamicToolsProperty": "",
+        "maxSteps": "5",
+        "maxStepsType": "num",
+        "outputProperty": "payload.aiResult",
+        "responseProperty": "_response",
+        "requestTimeout": 300000,
+        "retries": 3,
+        "parallelism": "none",
+        "maxParallelism": 1,
+        "x": 1280,
+        "y": 140,
+        "wires": [
+            [
+                "01e1203650ba17e8"
+            ]
+        ]
+    },
+    {
+        "id": "8f98c7dad24c7cf3",
+        "type": "function",
+        "z": "77457cfe20773b3d",
+        "name": "Build Digest Payload",
+        "func": "// 1. Target the exact path where Contextual.io stores the generated text\nlet rawAiText = \"\";\n\nif (msg.payload && msg.payload.aiResult && typeof msg.payload.aiResult.text === 'string') {\n    rawAiText = msg.payload.aiResult.text;\n} else if (typeof msg.payload === 'string') {\n    rawAiText = msg.payload; // Fallback\n}\n\n// Save for debug\nmsg._debugAiText = rawAiText;\nlet result = {};\n\n// 2. Ultra-robust JSON extraction\nif (rawAiText) {\n    try {\n        const startIndex = rawAiText.indexOf('{');\n        const endIndex = rawAiText.lastIndexOf('}');\n        \n        if (startIndex !== -1 && endIndex !== -1) {\n            const cleanJson = rawAiText.substring(startIndex, endIndex + 1);\n            result = JSON.parse(cleanJson);\n        }\n    } catch (e) {\n        // JSON parsing failed, result remains empty object\n    }\n}\n\n// 3. Extract keyFindings safely\nlet findings = result.keyFindings;\nif (!Array.isArray(findings) || findings.length === 0) {\n    findings = [\"Analysis pending: No specific key findings were extracted.\"];\n}\n\n// 4. Build database payload\nmsg.payload = {\n    newsRunId: msg.newsRunId || msg.payload?.newsRunId || \"d513d7f8-5c0f-4256-a6fa-4473cb453b5e\",\n    digestDate: new Date().toISOString().slice(0, 10),\n    subject: result.subject || \"Daily Market Digest\",\n    keyFindings: findings,\n    summaryText: result.summaryText || \"The executive summary is currently being processed.\",\n    status: (result.summaryText) ? \"draft\" : \"failed\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1620,
+        "y": 100,
+        "wires": [
+            [
+                "01a5846e0ba66bd4"
+            ]
+        ]
+    },
+    {
+        "id": "ec15df6e6eed23ac",
+        "type": "log-tap",
+        "z": "77457cfe20773b3d",
+        "name": "Patched executiveSummary",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 2080,
+        "y": 240,
+        "wires": [
+            [
+                "2d58f5b447b4d05f"
+            ]
+        ]
+    },
+    {
+        "id": "2d58f5b447b4d05f",
+        "type": "contextual-end",
+        "z": "77457cfe20773b3d",
+        "x": 2230,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "0ae4fef7624fca90",
+        "type": "catch",
+        "z": "77457cfe20773b3d",
+        "name": "Catch errors",
+        "scope": null,
+        "uncaught": false,
+        "x": 205,
+        "y": 400,
+        "wires": [
+            [
+                "baf8263ea6542805"
+            ]
+        ]
+    },
+    {
+        "id": "baf8263ea6542805",
+        "type": "log-tap",
+        "z": "77457cfe20773b3d",
+        "name": "Error",
+        "level": "error",
+        "toConsole": true,
+        "toSideBar": true,
+        "outputProperty": "",
+        "outputPropertyType": "full",
+        "x": 415,
+        "y": 400,
+        "wires": [
+            [
+                "2d58f5b447b4d05f"
+            ]
+        ]
+    },
+    {
+        "id": "01a5846e0ba66bd4",
+        "type": "create-native-object",
+        "z": "77457cfe20773b3d",
+        "name": "",
+        "nativeObjectConfig": "default-native-object-config",
+        "typeId": "daily-news-digest",
+        "typeIdType": "notype",
+        "property": "payload",
+        "propertyType": "msg",
+        "outputProperty": "payload",
+        "responseProperty": "_response",
+        "parallelism": "none",
+        "maxParallelism": 1,
+        "x": 1880,
+        "y": 180,
+        "wires": [
+            [
+                "ec15df6e6eed23ac"
+            ]
+        ]
+    },
+    {
+        "id": "06d0f25433e5449d",
+        "type": "log-tap",
+        "z": "77457cfe20773b3d",
+        "name": "Trigger received (start)",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "",
+        "outputPropertyType": "full",
+        "x": 350,
+        "y": 300,
+        "wires": [
+            [
+                "310667699cf1472b"
+            ]
+        ]
+    },
+    {
+        "id": "65734ba2b0699d83",
+        "type": "inject",
+        "z": "77457cfe20773b3d",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "{\"runDate\":\"2026-02-28\",\"runStartedAt\":\"2026-02-28T09:00:53.548Z\",\"status\":\"success\",\"query\":{\"tickers\":[],\"topics\":[],\"language\":\"en\",\"maxArticlesPerSource\":5},\"sources\":{\"benzinga\":{\"fetchedAt\":\"2026-02-28T09:00:53.902Z\",\"articleCount\":5,\"error\":\"\",\"articles\":[{\"provider\":\"benzinga\",\"providerArticleId\":\"50949984\",\"title\":\"Cisco President Says AI Agents Need To Get The Background Checks Done — Yet Predicts 6 Products 'Written With AI Only' By The End Of 2026\",\"summary\":\"\",\"url\":\"https://www.benzinga.com/news/topics/26/02/50949984/cisco-president-says-ai-agents-need-to-get-the-background-checks-done-yet-predicts-6-products-written-with-ai-only-by-the-end-of-2026\",\"publishedAt\":\"2026-02-28T09:00:53.902Z\",\"authors\":[\"Casey B. Renner\"],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://cdn.benzinga.com/files/images/story/2026/02/27/Man-Using-Artificial-Intelligence-Techno.jpeg?width=1024&height=768\",\"sourceName\":\"\"},{\"provider\":\"benzinga\",\"providerArticleId\":\"50925842\",\"title\":\"EXCLUSIVE: Pokémon 30th Anniversary Puts Focus On Brand, Nintendo Stake; YouTuber Leonhart Says 'Endless Possibilities' For Monetization\",\"summary\":\"\",\"url\":\"https://www.benzinga.com/trading-ideas/long-ideas/26/02/50925842/exclusive-pokemon-30th-anniversary-puts-focus-on-brand-nintendo-stake-youtuber-leonhart-says-endless-possibilities-for-monetization\",\"publishedAt\":\"2026-02-28T09:00:53.902Z\",\"authors\":[\"Chris Katje\"],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://cdn.benzinga.com/files/images/story/2026/02/27/leonhart-pokemon-gemini3.png?width=2048&height=1536\",\"sourceName\":\"\"},{\"provider\":\"benzinga\",\"providerArticleId\":\"50948665\",\"title\":\"Nvidia's Beat Isn't Enough To Ease AI Anxiety: This Week On Wall Street\",\"summary\":\"\",\"url\":\"https://www.benzinga.com/markets/market-summary/26/02/50948665/nvidia-earnings-reactions-this-week-on-wall-stree\",\"publishedAt\":\"2026-02-28T09:00:53.902Z\",\"authors\":[\"Piero Cingari\"],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://cdn.benzinga.com/files/images/story/2026/02/27/wall-street-ai3.jpeg?width=2048&height=1536\",\"sourceName\":\"\"},{\"provider\":\"benzinga\",\"providerArticleId\":\"50947097\",\"title\":\"Burger King Tests AI Tracking Employee Courtesy: Will Extra 'Please' And 'Thank Yous' Lift The Stock?\",\"summary\":\"\",\"url\":\"https://www.benzinga.com/trading-ideas/long-ideas/26/02/50947097/burger-king-tests-ai-tracking-employee-courtesy-will-extra-please-and-thank-yous-lift-the-stock\",\"publishedAt\":\"2026-02-28T09:00:53.902Z\",\"authors\":[\"Chris Katje\"],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://cdn.benzinga.com/files/images/story/2026/02/27/Berlin---Oct-01-Burger-King-Restaurant-E.jpeg?width=250&height=187\",\"sourceName\":\"\"},{\"provider\":\"benzinga\",\"providerArticleId\":\"50946449\",\"title\":\"Amdocs Partners With Microsoft To Provide AI-Accelerated Application Modernization Services\",\"summary\":\"\",\"url\":\"https://www.benzinga.com/news/26/02/50946449/amdocs-partners-with-microsoft-to-provide-ai-accelerated-application-modernization-services\",\"publishedAt\":\"2026-02-28T09:00:53.902Z\",\"authors\":[\"Benzinga Newsdesk\"],\"tickers\":[],\"topics\":[],\"sourceName\":\"\"}]},\"marketaux\":{\"fetchedAt\":\"2026-02-28T09:01:01.412Z\",\"articleCount\":3,\"error\":\"\",\"articles\":[{\"provider\":\"marketaux\",\"providerArticleId\":\"88a93372-784d-4218-b455-7b3b098a08e7\",\"title\":\"Iran News: Congress slams PM Modi as US-Israel attack Iran days after his Tel Aviv visit - 'highest moral cowardice'\",\"summary\":\"The Congress party has condemned PM Modi for his recent visit to Israel, which coincided with escalating military actions against Iran by the US and Israel. The opposition describes the trip as a display of 'moral cowardice' amidst rising tensions in West Asia.\",\"url\":\"https://www.livemint.com/news/world/iran-news-congress-slams-pm-modi-as-us-israel-attack-iran-days-after-his-tel-aviv-visit-highest-moral-cowardice-trump-11772267935323.html\",\"publishedAt\":\"2026-02-28T08:53:59.000000Z\",\"authors\":[],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://www.livemint.com/lm-img/img/2026/02/28/1600x900/logo/ISRAEL-PALESTINIAN-IRAN-CONFLICT-3_1749788111826_1772268015723.jpg\",\"sourceName\":\"livemint.com\"},{\"provider\":\"marketaux\",\"providerArticleId\":\"7b66ce7f-ec40-4905-a4c2-c08ea7fa9eef\",\"title\":\"What Happens When A Stock Is Overbought? Historical Analysis\",\"summary\":\"When a stock is overbought, we can expect weaker returns than average over the next few days. But in the long term, returns gravitate toward the average\",\"url\":\"https://www.quantifiedstrategies.com/what-happens-when-a-stock-is-overbought/\",\"publishedAt\":\"2026-02-28T08:46:17.000000Z\",\"authors\":[],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://www.quantifiedstrategies.com/wp-content/uploads/2024/04/What-Happens-When-Stock-Markets-Are-Overbought.jpg\",\"sourceName\":\"quantifiedstrategies.com\"},{\"provider\":\"marketaux\",\"providerArticleId\":\"4e4abe58-b0e6-4871-ab06-580ec4347209\",\"title\":\"Iberdrola: Improving Revenue Visibility Could Minimize Downside Risk (OTCMKTS:IBDRY)\",\"summary\":\"Iberdrola targets expanding its regulated asset base from €51B to €70B by 2028, supported by €58B in strategic investments. Find out why IBDRY stock is a buy.\",\"url\":\"https://seekingalpha.com/article/4876710-iberdrola-improving-revenue-visibility-could-minimize-downside-risk\",\"publishedAt\":\"2026-02-28T08:43:40.000000Z\",\"authors\":[],\"tickers\":[],\"topics\":[],\"imageUrl\":\"https://static.seekingalpha.com/cdn/s3/uploads/getty_images/1373132980/image_1373132980.jpg?io=getty-c-w1536\",\"sourceName\":\"seekingalpha.com\"}]}},\"dedupe\":{\"strategy\":\"url\",\"uniqueArticleCount\":8,\"duplicateCount\":0,\"uniqueUrls\":[\"https://www.benzinga.com/news/topics/26/02/50949984/cisco-president-says-ai-agents-need-to-get-the-background-checks-done-yet-predicts-6-products-written-with-ai-only-by-the-end-of-2026\",\"https://www.benzinga.com/trading-ideas/long-ideas/26/02/50925842/exclusive-pokemon-30th-anniversary-puts-focus-on-brand-nintendo-stake-youtuber-leonhart-says-endless-possibilities-for-monetization\",\"https://www.benzinga.com/markets/market-summary/26/02/50948665/nvidia-earnings-reactions-this-week-on-wall-stree\",\"https://www.benzinga.com/trading-ideas/long-ideas/26/02/50947097/burger-king-tests-ai-tracking-employee-courtesy-will-extra-please-and-thank-yous-lift-the-stock\",\"https://www.benzinga.com/news/26/02/50946449/amdocs-partners-with-microsoft-to-provide-ai-accelerated-application-modernization-services\",\"https://www.livemint.com/news/world/iran-news-congress-slams-pm-modi-as-us-israel-attack-iran-days-after-his-tel-aviv-visit-highest-moral-cowardice-trump-11772267935323.html\",\"https://www.quantifiedstrategies.com/what-happens-when-a-stock-is-overbought/\",\"https://seekingalpha.com/article/4876710-iberdrola-improving-revenue-visibility-could-minimize-downside-risk\"]},\"runCompletedAt\":\"2026-02-28T09:01:01.412Z\",\"id\":\"d513d7f8-5c0f-4256-a6fa-4473cb453b5e\",\"_metaData\":{\"createdAt\":\"2026-02-28T09:01:01.556Z\",\"hash\":\"46060b8d5d4f1b05441c72822d63efa4bdbe3b3fdc8e40c0d29e6d48b0956e40\",\"id\":\"d513d7f8-5c0f-4256-a6fa-4473cb453b5e\",\"schema\":\"native-object:daily-news-run\",\"type\":\"custom\",\"updatedAt\":\"2026-02-28T09:01:01.556Z\",\"secrets\":[]}}",
+        "payloadType": "json",
+        "x": 230,
+        "y": 140,
+        "wires": [
+            [
+                "310667699cf1472b"
+            ]
+        ]
+    },
+    {
+        "id": "01e1203650ba17e8",
+        "type": "log-tap",
+        "z": "77457cfe20773b3d",
+        "name": "Log 1",
+        "level": "debug",
+        "toConsole": false,
+        "toSideBar": true,
+        "outputProperty": "payload",
+        "outputPropertyType": "msg",
+        "x": 1470,
+        "y": 280,
+        "wires": [
+            [
+                "8f98c7dad24c7cf3"
+            ]
+        ]
+    },
+    {
+        "id": "default-native-object-config",
+        "type": "native-object-config",
+        "name": "bunmi26"
+    }
+]
